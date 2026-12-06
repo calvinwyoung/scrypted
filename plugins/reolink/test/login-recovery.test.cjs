@@ -56,6 +56,22 @@ for (const [kind, type] of [['API', 'text/html'], ['snapshot', 'text/html'], ['s
     });
 }
 
+for (const kind of ['API', 'snapshot']) {
+    test('log out a token rejected with -104 before logging in again for ' + kind, async () => {
+        const rejected = [{ cmd: kind === 'API' ? 'GetDevInfo' : 'Snap', code: 1, error: { rspCode: -104, detail: 'unknown' } }];
+        const rejection = kind === 'API' ? rejected : Buffer.from(JSON.stringify(rejected));
+        const h = harness((req, n) => response(n === 1 ? rejection : success));
+        const first = kind === 'API' ? (await h.client.requestWithLogin(options())).body : await h.client.jpegSnapshot();
+        assert.equal(first, rejection);
+        assert.equal(h.logins.length, 0);
+        assert.equal((await h.client.requestWithLogin(options())).body, success);
+        assert.equal(h.logins.length, 1);
+        assert.equal(h.requests[1].url.searchParams.get('cmd'), 'Logout');
+        assert.equal(h.requests[1].url.searchParams.get('token'), 'old-token');
+        assert.equal(h.requests[2].url.searchParams.get('token'), 'new-token');
+    });
+}
+
 test('only inspect snapshot errors under the expected media types', async () => {
     for (const [type, body] of [
         ['image/jpeg', Buffer.from(JSON.stringify(denied))],
